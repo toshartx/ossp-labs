@@ -97,3 +97,24 @@ g++ -std=c++17 -O2 client.cpp -o client.exe -lws2_32
 
 Важно запустить сервер **до** клиента, иначе клиент
 получит WSAECONNRESET (10054) от ICMP «Port Unreachable»
+
+## Экспериментальные данные
+
+Исходные данные экспериментов: [`results.csv`](tests/data/results.csv).
+
+Колонки:
+- `config` — код конфигурации (A/B/C/D)
+- `size_bytes` — размер сообщения, Б
+- `count` — количество отправок
+- `run` — номер запуска (1–3)
+- `total_ms` — полное время, мс
+- `rtt_avg_ms`, `rtt_min_ms`, `rtt_max_ms` — RTT, мс
+- `echoed`, `mismatch`, `timedout` — результаты
+- `bytes` — объём полезных данных, Б
+- `throughput_kbps` — пропускная способность, Кбит/с
+
+Графики строятся скриптом [`scripts/plot_graphs.py`](scripts/plot_graphs.py):
+```bash
+python scripts/plot_graphs.py
+```
+при наличии библиотек pandas и matplotlib. Сохраняются они в директории [`diagrams/`](diagrams/).
