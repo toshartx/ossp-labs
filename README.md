@@ -87,3 +87,13 @@
 ```cmd
 g++ -std=c++17 -O2 server.cpp -o server.exe -lws2_32
 g++ -std=c++17 -O2 client.cpp -o client.exe -lws2_32
+```
+
+Запуск сервера и клиента:
+```cmd
+./server.exe
+./client.exe
+```
+
+Важно запустить сервер **до** клиента, иначе клиент
+получит WSAECONNRESET (10054) от ICMP «Port Unreachable»
