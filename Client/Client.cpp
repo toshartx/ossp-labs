@@ -81,44 +81,67 @@ int main() {
 
   printf("Удостоверение получено!\n");
 
-  LARGE_INTEGER start, end, freq;
-  QueryPerformanceCounter(&start);
+  LARGE_INTEGER freq;
   QueryPerformanceFrequency(&freq);
 
-  int echoed = 0, mismatch = 0, timedout = 0;
+  LARGE_INTEGER t_total_start, t_total_end;
+  QueryPerformanceCounter(&t_total_start);
 
+  int echoed = 0, mismatch = 0, timedout = 0;
+  double sum_rtt = 0.0, min_rtt = 1e9, max_rtt = 0.0;
   
   for (int i = 0; i < msgi.BUFF_SIZE; i++) data[i] = (char)('A' + (i % 26));
 
   for (int i = 0; i < msgi.SEND_COUNT; i++) {
+    LARGE_INTEGER t1, t2;
+    QueryPerformanceCounter(&t1);
+
     if (send(s, data, msgi.BUFF_SIZE, 0) == SOCKET_ERROR) {
       printf("Ошибка на отправке %d\n", i);
       break;
     }
 
     int n = recv(s, buff, msgi.BUFF_SIZE, 0);
+    QueryPerformanceCounter(&t2);
 
     if (n == SOCKET_ERROR) {
       timedout++;
       continue;
     }
 
+    double rtt = (double)(t2.QuadPart - t1.QuadPart) * 1000.0 / freq.QuadPart;
+    sum_rtt += rtt;
+    min_rtt = (std::min)(min_rtt, rtt);
+    max_rtt = (std::max)(max_rtt, rtt);
+
     if (n == msgi.BUFF_SIZE && memcmp(buff, data, msgi.BUFF_SIZE) == 0) {
       echoed++;
-      buff[n] = '\0';
-      printf("[From Server] Получено такое же сообщение (%d байт): %s\n", n, buff);
+      if (n < (int)sizeof(buff)) buff[n] = '\0';
+      // Выводим только первые 3 сообщения, чтобы не искажать замеры
+      if (i < 3) {
+        printf("[From Server] Получено такое же сообщение (%d байт): %s\n",
+          n, buff);
+      }
     }
     else {
       mismatch++;
     }
   }
 
-  QueryPerformanceCounter(&end);
-  double time_ms = (double)(end.QuadPart - start.QuadPart) * 1000.0 / freq.QuadPart;
+  QueryPerformanceCounter(&t_total_end);
+  double time_ms = (double)(t_total_end.QuadPart - t_total_start.QuadPart) * 1000.0 / freq.QuadPart;
 
   printf("\n------------ Статистика -------------\n");
   printf("Сообщений доставлено ------------> %d / %d\n", echoed, msgi.SEND_COUNT);
-  printf("Время отправки получения --------> %2.f ms\n", time_ms);
+  printf("Не совпало ----------------------> %d\n", mismatch);
+  printf("Тайм-аутов ----------------------> %d\n", timedout);
+  printf("Полное время --------------------> %.2f ms\n", time_ms);
+  if (echoed > 0) {
+    printf("RTT средний ---------------------> %.3f ms\n", sum_rtt / echoed);
+    printf("RTT мин -------------------------> %.3f ms\n", min_rtt);
+    printf("RTT макс ------------------------> %.3f ms\n", max_rtt);
+    printf("RTT (полный цикл / N) -----------> %.3f ms\n", time_ms / echoed);
+  }
 
   closesocket(s);
   WSACleanup();
