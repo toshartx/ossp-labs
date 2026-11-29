@@ -25,7 +25,6 @@ x86/
 *.log
 log.txt
 logs/
-data/
 
 # OS generated files
 Thumbs.db
