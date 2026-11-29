@@ -64,7 +64,7 @@ int main() {
   int sndbuf = 1 << 20;
   setsockopt(s, SOL_SOCKET, SO_SNDBUF, (const char*)&sndbuf, sizeof(sndbuf));
 
-  DWORD timeout = 15000;
+  DWORD timeout = 1000;
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
   
   char data[4096];
@@ -105,8 +105,10 @@ int main() {
     QueryPerformanceCounter(&t2);
 
     if (n == SOCKET_ERROR) {
-      timedout++;
-      continue;
+      int err = WSAGetLastError();
+      if (err == WSAETIMEDOUT) { timedout++; continue; }
+      printf("recv error: %d\n", err);
+      break;
     }
 
     double rtt = (double)(t2.QuadPart - t1.QuadPart) * 1000.0 / freq.QuadPart;
