@@ -117,4 +117,4 @@ g++ -std=c++17 -O2 client.cpp -o client.exe -lws2_32
 ```bash
 python scripts/plot_graphs.py
 ```
-при наличии библиотек pandas и matplotlib. Сохраняются они в директории [`diagrams/`](diagrams/).
+при наличии библиотек pandas и matplotlib. Сохраняются они в директории [`diagrams/`](diagrams/)
