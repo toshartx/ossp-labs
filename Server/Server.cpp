@@ -6,6 +6,14 @@
 
 #pragma comment(lib, "ws2_32.lib")
 
+#define STUDENT_ID 99
+#define PORT (20000 + STUDENT_ID)
+
+struct MessageInfo {
+  int BUFF_SIZE;
+  int SEND_COUNT;
+};
+
 int main() {
   setlocale(0, "ru");
 
@@ -25,7 +33,7 @@ int main() {
   sockaddr_in server_addr{};
   server_addr.sin_family = AF_INET;
   server_addr.sin_addr.s_addr = INADDR_ANY;
-  server_addr.sin_port = htons(12345);
+  server_addr.sin_port = htons(PORT);
 
   if (bind(s, (sockaddr*)&server_addr, sizeof(server_addr)) == SOCKET_ERROR) {
     printf("bind failed: %d\n", WSAGetLastError());
@@ -34,26 +42,38 @@ int main() {
     return 1;
   }
 
-  printf("UDP-сервер слушает порт 12345...\n");
+  printf("UDP-сервер слушает порт %d...\n", PORT);
 
-  char buff[1024];
+  struct MessageInfo msgi{};
+
+  char buff[4096];
   sockaddr_in client_addr{};
   int client_addr_len = sizeof(client_addr);
 
-  int n = recvfrom(s, buff, sizeof(buff) - 1, 0,
+  int n = recvfrom(s, (char*)&msgi, sizeof(MessageInfo), 0,
     (sockaddr*)&client_addr, &client_addr_len);
   if (n == SOCKET_ERROR) {
     printf("recvfrom failed: %d\n", WSAGetLastError());
-    closesocket(s);
-    WSACleanup();
     return 1;
   }
+  printf("[From Client] Получена информация о формате сообщений: %d B, %d отправок\n", msgi.BUFF_SIZE, msgi.SEND_COUNT);
 
-  buff[n] = '\0';
-  printf("Получено (%d байт): %s\n", n, buff);
+  sendto(s, (const char*)&msgi, sizeof(MessageInfo), 0, (sockaddr*)&client_addr, client_addr_len);
+  printf("----> Эхо отправлено\n");
 
-  sendto(s, buff, n, 0, (sockaddr*)&client_addr, client_addr_len);
-  printf("Эхо отправлено\n");
+  for (int i = 0; i < msgi.SEND_COUNT; i++) {
+    int n = recvfrom(s, buff, msgi.BUFF_SIZE, 0, (sockaddr*)&client_addr, &client_addr_len);
+    if (n == SOCKET_ERROR) {
+      printf("----> Ошибка при получении %d\n", WSAGetLastError());
+      continue;
+    }
+
+    for (int i = 0; i < msgi.BUFF_SIZE; i++) {
+      printf("%c", buff[i]);
+    }
+    printf("\n----> Отправка сообщения\n");
+    sendto(s, buff, msgi.BUFF_SIZE, 0, (sockaddr*)&client_addr, client_addr_len);
+  }
 
   closesocket(s);
   WSACleanup();

@@ -63,11 +63,23 @@ int main() {
 
   int sndbuf = 1 << 20;
   setsockopt(s, SOL_SOCKET, SO_SNDBUF, (const char*)&sndbuf, sizeof(sndbuf));
+
+  DWORD timeout = 15000;
+  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
   
-  int msgi_sent = send(s, (const char*)&msgi, 8, 0);
+  char data[4096];
+  char buff[4096];
+
+  int msgi_sent = send(s, (const char*)&msgi, sizeof(msgi), 0);
   if (msgi_sent == SOCKET_ERROR) {
     printf("Ошибка при отправке формата сообщения!\n");
   }
+
+  if (recv(s, buff, sizeof(msgi), 0) == SOCKET_ERROR) {
+    printf("recv error: %d\n", WSAGetLastError());
+  }
+
+  printf("Удостоверение получено!\n");
 
   LARGE_INTEGER start, end, freq;
   QueryPerformanceCounter(&start);
@@ -75,12 +87,11 @@ int main() {
 
   int echoed = 0, mismatch = 0, timedout = 0;
 
-  char data[4096];
-  char buff[4096];
+  
   for (int i = 0; i < msgi.BUFF_SIZE; i++) data[i] = (char)('A' + (i % 26));
 
   for (int i = 0; i < msgi.SEND_COUNT; i++) {
-    if (send(s, data, msgi.BUFF_SIZE, 0) != 0) {
+    if (send(s, data, msgi.BUFF_SIZE, 0) == SOCKET_ERROR) {
       printf("Ошибка на отправке %d\n", i);
       break;
     }
@@ -95,7 +106,7 @@ int main() {
     if (n == msgi.BUFF_SIZE && memcmp(buff, data, msgi.BUFF_SIZE) == 0) {
       echoed++;
       buff[n] = '\0';
-      printf("-------> Получено (%d байт): %s\n", n, buff);
+      printf("[From Server] Получено такое же сообщение (%d байт): %s\n", n, buff);
     }
     else {
       mismatch++;
@@ -104,6 +115,10 @@ int main() {
 
   QueryPerformanceCounter(&end);
   double time_ms = (double)(end.QuadPart - start.QuadPart) * 1000.0 / freq.QuadPart;
+
+  printf("\n------------ Статистика -------------\n");
+  printf("Сообщений доставлено ------------> %d / %d\n", echoed, msgi.SEND_COUNT);
+  printf("Время отправки получения --------> %2.f ms\n", time_ms);
 
   closesocket(s);
   WSACleanup();
