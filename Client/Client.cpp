@@ -75,8 +75,18 @@ int main() {
   net_msgi.SEND_COUNT = htonl(msgi.SEND_COUNT);
   send(s, (const char*)&net_msgi, sizeof(net_msgi), 0);
 
-  if (recv(s, buff, sizeof(msgi), 0) == SOCKET_ERROR) {
-    printf("recv error: %d\n", WSAGetLastError());
+  int hs = recv(s, buff, sizeof(msgi), 0);
+  if (hs == SOCKET_ERROR) {
+    int err = WSAGetLastError();
+    if (err == WSAECONNRESET || err == WSAETIMEDOUT) {
+      printf("Сервер недоступен (ошибка %d). Завершение.\n", err);
+    }
+    else {
+      printf("recv error: %d\n", err);
+    }
+    closesocket(s);
+    WSACleanup();
+    return 1;  
   }
 
   printf("Удостоверение получено!\n");
