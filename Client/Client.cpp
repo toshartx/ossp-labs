@@ -70,10 +70,10 @@ int main() {
   char data[4096];
   char buff[4096];
 
-  int msgi_sent = send(s, (const char*)&msgi, sizeof(msgi), 0);
-  if (msgi_sent == SOCKET_ERROR) {
-    printf("Ошибка при отправке формата сообщения!\n");
-  }
+  MessageInfo net_msgi;
+  net_msgi.BUFF_SIZE = htonl(msgi.BUFF_SIZE);
+  net_msgi.SEND_COUNT = htonl(msgi.SEND_COUNT);
+  send(s, (const char*)&net_msgi, sizeof(net_msgi), 0);
 
   if (recv(s, buff, sizeof(msgi), 0) == SOCKET_ERROR) {
     printf("recv error: %d\n", WSAGetLastError());

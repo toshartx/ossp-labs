@@ -36,10 +36,12 @@ int main() {
   server_addr.sin_port = htons(PORT);
 
   if (bind(s, (sockaddr*)&server_addr, sizeof(server_addr)) == SOCKET_ERROR) {
-    printf("bind failed: %d\n", WSAGetLastError());
-    closesocket(s);
-    WSACleanup();
-    return 1;
+    int err = WSAGetLastError();
+    if (err == WSAEADDRINUSE)
+      printf("Порт %d уже занят другим процессом\n", PORT);
+    else
+      printf("bind failed: %d\n", err);
+    closesocket(s); WSACleanup(); return 1;
   }
 
   printf("UDP-сервер слушает порт %d...\n", PORT);
@@ -50,12 +52,11 @@ int main() {
   sockaddr_in client_addr{};
   int client_addr_len = sizeof(client_addr);
 
-  int n = recvfrom(s, (char*)&msgi, sizeof(MessageInfo), 0,
-    (sockaddr*)&client_addr, &client_addr_len);
-  if (n == SOCKET_ERROR) {
-    printf("recvfrom failed: %d\n", WSAGetLastError());
-    return 1;
-  }
+  MessageInfo net_msgi;
+  recvfrom(s, (char*)&net_msgi, sizeof(net_msgi), 0, (sockaddr*)&client_addr, &client_addr_len);
+  msgi.BUFF_SIZE = ntohl(net_msgi.BUFF_SIZE);
+  msgi.SEND_COUNT = ntohl(net_msgi.SEND_COUNT);
+  
   printf("[From Client] Получена информация о формате сообщений: %d B, %d отправок\n", msgi.BUFF_SIZE, msgi.SEND_COUNT);
 
   sendto(s, (const char*)&msgi, sizeof(MessageInfo), 0, (sockaddr*)&client_addr, client_addr_len);
