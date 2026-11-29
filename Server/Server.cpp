@@ -72,7 +72,7 @@ int main() {
       printf("%c", buff[i]);
     }
     printf("\n----> Отправка сообщения\n");
-    sendto(s, buff, msgi.BUFF_SIZE, 0, (sockaddr*)&client_addr, client_addr_len);
+    sendto(s, buff, n, 0, (sockaddr*)&client_addr, client_addr_len);
   }
 
   closesocket(s);
