@@ -24,6 +24,8 @@ x86/
 # Logs and experimental data (������������ ��� �������)
 *.log
 log.txt
+logs/
+data/
 
 # OS generated files
 Thumbs.db
