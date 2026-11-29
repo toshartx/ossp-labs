@@ -69,9 +69,11 @@ int main() {
       continue;
     }
 
-    for (int i = 0; i < msgi.BUFF_SIZE; i++) {
-      printf("%c", buff[i]);
+    if (i < 3) {
+      if (n < (int)sizeof(buff)) buff[n] = '\0';
+      printf("[From Server] Получено такое же сообщение (%d байт): %s\n", n, buff);
     }
+
     printf("\n----> Отправка сообщения\n");
     sendto(s, buff, n, 0, (sockaddr*)&client_addr, client_addr_len);
   }
