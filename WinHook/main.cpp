@@ -1,4 +1,4 @@
-#include <Windows.h>
+#include <windows.h>
 #include <string>
 #include <vector>
 #include <sstream>
@@ -10,70 +10,80 @@
 // --- Глобальные переменные ---
 HHOOK g_hHook = NULL;
 HWND g_hMainWnd = NULL;
-std::vector<std::wstring> g_logBuffer; // Буфер для лога
-int g_msgCount = 0; // Счетчик перехваченных сообщений
-int g_expectedMsgs = 500; // По умолчанию (из требований)
+std::vector<std::wstring> g_logBuffer;
+int g_msgCount = 0;
+int g_expectedMsgs = 500;
 bool g_hookEnabled = true;
 
-// Идентификаторы контролов
+// Переменные для замеров
+LARGE_INTEGER g_freq, g_startTime, g_endTime;
+int g_targetMsgs = 0; // Сколько сообщений ждем для завершения замера
+
 #define ID_BTN_START 101
 #define ID_BTN_STOP  102
 #define ID_BTN_LOG   103
 #define ID_TIMER     201
 #define ID_BTN_GEN   104
 
-// --- Функция записи в лог ---
 void LogEvent(const std::wstring& operation, const std::wstring& result) {
   SYSTEMTIME st;
   GetLocalTime(&st);
-
   std::wstringstream ss;
   ss << L"[" << std::setfill(L'0') << std::setw(2) << st.wHour << L":"
     << std::setfill(L'0') << std::setw(2) << st.wMinute << L":"
     << std::setfill(L'0') << std::setw(2) << st.wSecond << L"."
     << std::setfill(L'0') << std::setw(3) << st.wMilliseconds << L"] "
     << operation << L" " << result;
-
   g_logBuffer.push_back(ss.str());
-  OutputDebugStringW(ss.str().c_str()); // Вывод в отладчик VS
+  OutputDebugStringW(ss.str().c_str());
 }
 
-// --- Перехватчик WH_GETMESSAGE ---
 LRESULT CALLBACK GetMsgProc(int code, WPARAM wParam, LPARAM lParam) {
   if (code == HC_ACTION && g_hookEnabled) {
     MSG* pMsg = (MSG*)lParam;
-    // Проверяем, что сообщение принадлежит нашему окну
     if (pMsg->hwnd == g_hMainWnd) {
-      g_msgCount++;
-      // Можно фильтровать по типу для подсчета категорий
-      std::wstringstream ss;
-      ss << L"MSG_CAPTURED type=" << pMsg->message;
-      LogEvent(L"HOOK", ss.str());
+      // Если это наше сгенерированное сообщение
+      if (pMsg->message == WM_USER + 1) {
+        g_msgCount++;
+
+        // Если достигли нужного количества - фиксируем конец замера
+        if (g_targetMsgs > 0 && g_msgCount >= g_targetMsgs) {
+          QueryPerformanceCounter(&g_endTime);
+          double elapsed_ms = (double)(g_endTime.QuadPart - g_startTime.QuadPart) * 1000.0 / g_freq.QuadPart;
+
+          std::wstringstream ss;
+          ss << L"BENCHMARK_COMPLETE msgs=" << g_msgCount
+            << L" time_ms=" << std::fixed << std::setprecision(3) << elapsed_ms;
+          LogEvent(L"RESULT", ss.str());
+
+          // Показываем результат в MessageBox (чтобы сразу видеть)
+          std::wstringstream msgBox;
+          msgBox << L"Обработано " << g_msgCount << L" сообщений.\n"
+            << L"Время: " << std::fixed << std::setprecision(3) << elapsed_ms << L" мс";
+          MessageBoxW(g_hMainWnd, msgBox.str().c_str(), L"Замер завершен", MB_OK | MB_ICONINFORMATION);
+
+          g_targetMsgs = 0; // Сбрасываем
+        }
+      }
     }
   }
   return CallNextHookEx(g_hHook, code, wParam, lParam);
 }
 
-// --- Оконная процедура ---
 LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
   case WM_CREATE: {
-    // Создаем кнопки
-    CreateWindowW(L"BUTTON", L"Установить перехват", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    CreateWindowW(L"BUTTON", L"1. Установить перехват", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
       10, 10, 200, 30, hWnd, (HMENU)ID_BTN_START, NULL, NULL);
-
-    CreateWindowW(L"BUTTON", L"Снять перехват", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    CreateWindowW(L"BUTTON", L"2. Снять перехват", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
       10, 50, 200, 30, hWnd, (HMENU)ID_BTN_STOP, NULL, NULL);
-
-    CreateWindowW(L"BUTTON", L"Сгенерировать PostMessage", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    CreateWindowW(L"BUTTON", L"3. Генерация + Замер", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
       10, 90, 200, 30, hWnd, (HMENU)ID_BTN_GEN, NULL, NULL);
-
-    CreateWindowW(L"BUTTON", L"Сохранить лог в файл", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    CreateWindowW(L"BUTTON", L"4. Сохранить лог", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
       10, 130, 200, 30, hWnd, (HMENU)ID_BTN_LOG, NULL, NULL);
 
-    // Запускаем таймер (например, каждые 1000 мс)
     SetTimer(hWnd, ID_TIMER, 1000, NULL);
-
+    QueryPerformanceFrequency(&g_freq);
     LogEvent(L"APP_START", L"status=OK");
     break;
   }
@@ -81,7 +91,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (LOWORD(wParam)) {
     case ID_BTN_START:
       if (!g_hHook) {
-        // Ставим хук на свой поток (GetCurrentThreadId)
         g_hHook = SetWindowsHookExW(WH_GETMESSAGE, GetMsgProc, NULL, GetCurrentThreadId());
         if (g_hHook) {
           g_hookEnabled = true;
@@ -92,33 +101,35 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
       }
       break;
-
     case ID_BTN_STOP:
       if (g_hHook) {
-        g_hookEnabled = false; // Отключаем запись
+        g_hookEnabled = false;
         UnhookWindowsHookEx(g_hHook);
         g_hHook = NULL;
         LogEvent(L"HOOK_REMOVE", L"status=OK");
       }
       break;
-
     case ID_BTN_GEN: {
-      // Генерируем сообщения PostMessage для проверки
+      if (!g_hookEnabled || !g_hHook) {
+        MessageBoxW(hWnd, L"Сначала установите перехват!", L"Ошибка", MB_ICONWARNING);
+        break;
+      }
+      // Сбрасываем счетчики
+      g_msgCount = 0;
+      g_targetMsgs = g_expectedMsgs;
+
       LogEvent(L"GENERATE", L"start");
+      QueryPerformanceCounter(&g_startTime); // СТАРТ ЗАМЕРА
+
       for (int i = 0; i < g_expectedMsgs; i++) {
         PostMessage(hWnd, WM_USER + 1, i, 0);
       }
-      LogEvent(L"GENERATE", L"end");
       break;
     }
-
     case ID_BTN_LOG: {
-      // Сохранение лога в файл
       std::wofstream file("hook_log.txt");
       if (file.is_open()) {
-        for (const auto& line : g_logBuffer) {
-          file << line << std::endl;
-        }
+        for (const auto& line : g_logBuffer) file << line << std::endl;
         file.close();
         MessageBoxW(hWnd, L"Лог сохранен в hook_log.txt", L"Успех", MB_OK);
       }
@@ -128,21 +139,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     break;
   }
   case WM_TIMER: {
-    // Таймер для обновления заголовка окна (показывает счетчик)
     std::wstringstream ss;
-    ss << L"Вариант 23. Перехвачено: " << g_msgCount;
+    ss << L"Вариант 23. Перехвачено: " << g_msgCount << L" / " << g_expectedMsgs;
     SetWindowTextW(hWnd, ss.str().c_str());
     break;
   }
-  case WM_PAINT: {
-    PAINTSTRUCT ps;
-    HDC hdc = BeginPaint(hWnd, &ps);
-    // Здесь можно рисовать текст, если нужно
-    EndPaint(hWnd, &ps);
-    break;
-  }
   case WM_DESTROY: {
-    // Освобождение ресурсов
     if (g_hHook) UnhookWindowsHookEx(g_hHook);
     KillTimer(hWnd, ID_TIMER);
     LogEvent(L"APP_EXIT", L"status=OK");
@@ -155,17 +157,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   return 0;
 }
 
-// --- Точка входа ---
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
-  // 1. Парсим параметры командной строки (количество сообщений для генерации)
   int argc;
   LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-  if (argc > 1) {
-    g_expectedMsgs = _wtoi(argv[1]);
-  }
+  if (argc > 1) g_expectedMsgs = _wtoi(argv[1]);
   LocalFree(argv);
 
-  // 2. Регистрация класса окна
   const wchar_t CLASS_NAME[] = L"Lab06WinHookClass";
   WNDCLASSW wc = { 0 };
   wc.lpfnWndProc = WndProc;
@@ -175,8 +172,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
   wc.hCursor = LoadCursor(NULL, IDC_ARROW);
   RegisterClassW(&wc);
 
-  // 3. Создание окна
-  g_hMainWnd = CreateWindowExW(0, CLASS_NAME, L"Вариант 23. Перехват сообщений очереди",
+  g_hMainWnd = CreateWindowExW(0, CLASS_NAME, L"Вариант 23. Замеры WH_GETMESSAGE",
     WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 600, 400,
     NULL, NULL, hInstance, NULL);
   if (!g_hMainWnd) return 0;
@@ -184,12 +180,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
   ShowWindow(g_hMainWnd, nCmdShow);
   UpdateWindow(g_hMainWnd);
 
-  // 4. Цикл сообщений
   MSG msg;
   while (GetMessageW(&msg, NULL, 0, 0)) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
-
   return 0;
 }
